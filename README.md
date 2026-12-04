@@ -195,10 +195,10 @@ npx blueai-skills track on my-skill
 
 ### `blueai-skills list`
 
-列出所有已安装的技能，类似于 `npm ls`。
+列出已安装的技能，类似于 `npm ls`。默认只列**项目级**，要看全局必须显式加 `-g`（两次调用互不合并）。
 
 ```bash
-# 列出所有已安装技能（项目级和全局）
+# 列出项目级已装技能（默认范围）
 npx blueai-skills list
 
 # 仅列出全局技能
@@ -206,11 +206,18 @@ npx blueai-skills ls -g
 
 # 按指定 Agent 筛选
 npx blueai-skills ls -a claude-code -a cursor
+
+# 输出结构化 JSON（脚本消费用，不带颜色/截断）
+npx blueai-skills ls --json
 ```
+
+`--json` 每条记录的字段为 `name`、`path`、`scope`、`agents`、`author`、`authorId`；文本模式在作者可知时额外打印一行 `Author:`。
+
+**作者字段口径**：`author` 优先取市场返回的作者姓名（市场安装时写入 lock，因此离线可读）；GitHub 技能没有姓名字段，回退为仓库所有者（`owner/repo` 的 owner）；本地、COS 等来源为 `null`。`authorId` 是市场作者的用户 ID，非市场技能为 `null`。旧版市场安装的条目没有姓名，`author` 为空，重装一次即可补全——不要按字段缺失判故障。
 
 ### `blueai-skills find`
 
-交互式搜索或按关键词搜索技能。
+交互式搜索或按关键词搜索技能。搜索结果在作者可知时附带 `by <作者>`；市场未返回该字段时不显示，也不报错。
 
 ```bash
 # 交互式搜索（fzf 风格）
