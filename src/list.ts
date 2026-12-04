@@ -3,6 +3,8 @@ import type { AgentType } from './types.ts';
 import { agents } from './agents.ts';
 import { listInstalledSkills, type InstalledSkill } from './installer.ts';
 import { getAllLockedSkills } from './skill-lock.ts';
+import { readLocalLock } from './local-lock.ts';
+import { resolveAuthorLabel } from './author-label.ts';
 
 const RESET = '\x1b[0m';
 const BOLD = '\x1b[1m';
@@ -90,14 +92,22 @@ export async function runList(args: string[]): Promise<void> {
     agentFilter,
   });
 
+  // 作者信息只存在于对应作用域的 lock：全局 → 全局 lock；项目级 → 项目 skills-lock.json
+  const authorEntries = scope ? await getAllLockedSkills() : (await readLocalLock()).skills;
+
   // JSON output mode: structured, no ANSI, untruncated agent lists
   if (options.json) {
-    const jsonOutput = installedSkills.map((skill) => ({
-      name: skill.name,
-      path: skill.canonicalPath,
-      scope: skill.scope,
-      agents: skill.agents.map((a) => agents[a].displayName),
-    }));
+    const jsonOutput = installedSkills.map((skill) => {
+      const { author, authorId } = resolveAuthorLabel(authorEntries[skill.name]);
+      return {
+        name: skill.name,
+        path: skill.canonicalPath,
+        scope: skill.scope,
+        agents: skill.agents.map((a) => agents[a].displayName),
+        author,
+        authorId: authorId ?? null,
+      };
+    });
     console.log(JSON.stringify(jsonOutput, null, 2));
     return;
   }
@@ -130,6 +140,10 @@ export async function runList(args: string[]): Promise<void> {
       skill.agents.length > 0 ? formatList(agentNames) : `${YELLOW}not linked${RESET}`;
     console.log(`${prefix}${CYAN}${skill.name}${RESET} ${DIM}${shortPath}${RESET}`);
     console.log(`${prefix}  ${DIM}Agents:${RESET} ${agentInfo}`);
+    const { author } = resolveAuthorLabel(authorEntries[skill.name]);
+    if (author) {
+      console.log(`${prefix}  ${DIM}Author:${RESET} ${author}`);
+    }
   }
 
   console.log(`${BOLD}${scopeLabel} Skills${RESET}`);

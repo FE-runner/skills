@@ -32,6 +32,8 @@ export interface SkillLockEntry {
   releaseSeq?: number;
   /** Market skill author ID for private skill verification */
   authorId?: string;
+  /** 作者姓名（市场安装时落盘；旧条目无该字段） */
+  authorName?: string;
   /** Market Team ID for team release installs */
   teamId?: string;
   /** Market SkillTeam ID for `ts_<skillTeamId>/<skillName>` installs */

@@ -27,6 +27,8 @@ export interface SearchSkill {
   installs: number;
   scope?: 'public' | 'private' | 'team';
   authorId?: string;
+  /** 作者姓名（市场搜索返回；旧版市场无该字段） */
+  authorName?: string;
   description?: string;
 }
 
@@ -51,6 +53,7 @@ export async function searchSkillsAPI(query: string, uid?: string): Promise<Sear
         source: string;
         scope?: 'public' | 'private' | 'team';
         authorId?: string;
+        authorName?: string;
         description?: string;
       }>;
     };
@@ -63,6 +66,7 @@ export async function searchSkillsAPI(query: string, uid?: string): Promise<Sear
       installs: skill.installs,
       scope: skill.scope,
       authorId: skill.authorId,
+      authorName: skill.authorName,
       description: skill.description || '',
     }));
   } catch {
@@ -148,10 +152,11 @@ async function runSearchPrompt(initialQuery = '', uid?: string): Promise<SearchS
             : skill.scope === 'team'
               ? ` ${YELLOW}[team]${RESET}`
               : '';
+        const authorBadge = skill.authorName ? ` ${DIM}by ${skill.authorName}${RESET}` : '';
         const loadingIndicator = loading && i === 0 ? ` ${DIM}...${RESET}` : '';
 
         lines.push(
-          `  ${arrow} ${nameStr}${displayNameBadge}${source}${scopeBadge}${installsBadge}${loadingIndicator}`
+          `  ${arrow} ${nameStr}${displayNameBadge}${source}${scopeBadge}${authorBadge}${installsBadge}${loadingIndicator}`
         );
       }
     }
@@ -349,12 +354,13 @@ ${DIM}  2) ${NPX_CMD} add <owner/repo@skill>${RESET}`;
           : skill.scope === 'team'
             ? ` ${YELLOW}[team]${RESET}`
             : '';
+      const authorBadge = skill.authorName ? ` ${DIM}by ${skill.authorName}${RESET}` : '';
       const installTarget =
         skill.scope === 'private' && skill.authorId
           ? `${skill.authorId}/${skill.name}`
           : skill.name;
       console.log(
-        `${TEXT}${label}${RESET}${displayNameSuffix}${scopeBadge}${installs ? ` ${CYAN}${installs}${RESET}` : ''}`
+        `${TEXT}${label}${RESET}${displayNameSuffix}${scopeBadge}${authorBadge}${installs ? ` ${CYAN}${installs}${RESET}` : ''}`
       );
       if (skill.description) {
         const brief =

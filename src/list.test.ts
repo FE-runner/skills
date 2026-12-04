@@ -358,3 +358,100 @@ description: A test skill
     });
   });
 });
+
+describe('list author output', () => {
+  let testDir: string;
+
+  function writeSkill(name: string): void {
+    const dir = join(testDir, '.agents', 'skills', name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: demo\n---\n# ${name}\n`);
+  }
+
+  function writeLocalLock(entry: Record<string, unknown>): void {
+    writeFileSync(
+      join(testDir, 'skills-lock.json'),
+      JSON.stringify({ version: 1, skills: { 'demo-skill': entry } }, null, 2)
+    );
+  }
+
+  beforeEach(() => {
+    testDir = join(tmpdir(), `skills-list-author-${Date.now()}`);
+    mkdirSync(testDir, { recursive: true });
+    writeSkill('demo-skill');
+  });
+
+  afterEach(() => {
+    if (existsSync(testDir)) {
+      rmSync(testDir, { recursive: true, force: true });
+    }
+  });
+
+  function listJson(): any[] {
+    const result = runCli(['list', '--json'], testDir);
+    expect(result.exitCode).toBe(0);
+    return JSON.parse(result.stdout.trim());
+  }
+
+  it('市场技能从项目 lock 读作者姓名', () => {
+    writeLocalLock({
+      source: 'market/u1/demo-skill',
+      sourceType: 'market',
+      computedHash: 'sha256:x',
+      version: '1.0.0',
+      authorId: 'u1',
+      authorName: '李阳',
+    });
+
+    const row = listJson().find((s) => s.name === 'demo-skill');
+    expect(row.author).toBe('李阳');
+    expect(row.authorId).toBe('u1');
+  });
+
+  it('GitHub 技能回退为仓库所有者', () => {
+    writeLocalLock({
+      source: 'vercel-labs/agent-skills',
+      sourceType: 'github',
+      computedHash: 'sha256:y',
+    });
+
+    const row = listJson().find((s) => s.name === 'demo-skill');
+    expect(row.author).toBe('vercel-labs');
+    expect(row.authorId).toBeNull();
+  });
+
+  it('旧版市场条目无姓名时 author 为 null、authorId 保留', () => {
+    writeLocalLock({
+      source: 'market/u1/demo-skill',
+      sourceType: 'market',
+      computedHash: 'sha256:z',
+      version: '1.0.0',
+      authorId: 'u1',
+    });
+
+    const row = listJson().find((s) => s.name === 'demo-skill');
+    expect(row.author).toBeNull();
+    expect(row.authorId).toBe('u1');
+  });
+
+  it('文本模式对已知作者输出 Author 行', () => {
+    writeLocalLock({
+      source: 'market/u1/demo-skill',
+      sourceType: 'market',
+      computedHash: 'sha256:x',
+      version: '1.0.0',
+      authorId: 'u1',
+      authorName: '李阳',
+    });
+
+    const result = runCli(['list'], testDir);
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain('Author: 李阳');
+  });
+
+  it('无 lock 条目时 author 为 null', () => {
+    const row = listJson().find((s) => s.name === 'demo-skill');
+    expect(row.author).toBeNull();
+    expect(row.authorId).toBeNull();
+  });
+});

@@ -2420,6 +2420,7 @@ export async function handleMarketSkill(
           ? { releaseSeq: skill.releaseSeq }
           : {}),
         authorId: teamId ? undefined : resolved.authorId,
+        ...(skill.authorName ? { authorName: skill.authorName } : {}),
         ...(teamId ? { teamId } : {}),
         ...(teamSkillId ? { skillTeamId: teamSkillId } : {}),
         ...(releaseId ? { releaseId } : {}),
@@ -2444,6 +2445,7 @@ export async function handleMarketSkill(
           : {}),
         skillId: skill.skillId,
         authorId: teamId ? undefined : resolved.authorId,
+        ...(skill.authorName ? { authorName: skill.authorName } : {}),
         ...(teamId ? { teamId } : {}),
         ...(teamSkillId ? { skillTeamId: teamSkillId } : {}),
         ...(releaseId ? { releaseId } : {}),
