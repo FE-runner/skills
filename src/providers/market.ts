@@ -157,6 +157,8 @@ export interface MarketSkill extends RemoteSkill {
   files: Map<string, string | Uint8Array>;
   /** The skill ID on the market */
   skillId: string;
+  /** 作者姓名；旧版市场响应无该字段时缺失 */
+  authorName?: string;
   /** The resolved version string */
   version: string;
   /** SHA-256 based folder hash for update detection */
@@ -202,6 +204,8 @@ interface InstallResponse {
   installName: string;
   sourceUrl: string;
   version: string;
+  /** 作者姓名；旧版市场不返回该字段，按缺失处理 */
+  authorName?: string;
   files: Record<string, string>;
   /** 二进制文件（标准 Base64，无 data URI 前缀）；没有二进制文件时该字段不出现 */
   binaryFiles?: Record<string, string>;
@@ -697,6 +701,7 @@ export class MarketProvider {
       skillId,
       skillFolderHash: data.skillFolderHash,
       observabilityEnabled: data.observabilityEnabled === true,
+      ...(data.authorName ? { authorName: data.authorName } : {}),
       ...(data.releaseSeq !== undefined ? { releaseSeq: data.releaseSeq } : {}),
       ...(data.buildHash !== undefined ? { buildHash: data.buildHash } : {}),
       ...(data.collect !== undefined ? { collect: data.collect } : {}),
