@@ -798,6 +798,7 @@ async function handleWellKnownSkills(
     canonicalPath?: string;
     mode: InstallMode;
     symlinkFailed?: boolean;
+    shadowedPath?: string;
     error?: string;
   }[] = [];
 
@@ -935,6 +936,17 @@ async function handleWellKnownSkills(
       p.log.message(
         pc.dim(
           '  Files were copied instead. On Windows, enable Developer Mode for symlink support.'
+        )
+      );
+    }
+
+    const shadowedPaths = Array.from(
+      new Set(successful.map((r) => r.shadowedPath).filter((v): v is string => Boolean(v)))
+    );
+    for (const shadowedPath of shadowedPaths) {
+      p.log.warn(
+        pc.yellow(
+          `检测到旧目录 ${shortenPath(shadowedPath, cwd)}，可能遮蔽新版；请备份或删除该旧目录以生效`
         )
       );
     }
@@ -1270,6 +1282,7 @@ async function handleCosSkills(
     canonicalPath?: string;
     mode: InstallMode;
     symlinkFailed?: boolean;
+    shadowedPath?: string;
     error?: string;
   }[] = [];
 
@@ -1401,6 +1414,17 @@ async function handleCosSkills(
       p.log.message(
         pc.dim(
           '  Files were copied instead. On Windows, enable Developer Mode for symlink support.'
+        )
+      );
+    }
+
+    const shadowedPaths = Array.from(
+      new Set(successful.map((r) => r.shadowedPath).filter((v): v is string => Boolean(v)))
+    );
+    for (const shadowedPath of shadowedPaths) {
+      p.log.warn(
+        pc.yellow(
+          `检测到旧目录 ${shortenPath(shadowedPath, cwd)}，可能遮蔽新版；请备份或删除该旧目录以生效`
         )
       );
     }
@@ -1563,6 +1587,21 @@ async function handleTeamInstall(
   spinner.stop(
     `Team: ${pc.cyan(resolvedTeamName)} — ${pc.bold(String(teamData.skills.length))} skill${teamData.skills.length > 1 ? 's' : ''}`
   );
+
+  if (options.list) {
+    console.log();
+    p.log.step(pc.bold('Available Skills'));
+    for (const skill of teamData.skills) {
+      const installVersion = resolveTeamInstallVersion(skill);
+      const label = skill.displayName ? `${skill.name} (${skill.displayName})` : skill.name;
+      p.log.message(
+        `  ${pc.cyan(label)}${installVersion ? ` ${pc.dim(`v${installVersion}`)}` : ''}`
+      );
+    }
+    console.log();
+    p.outro('Run without --list to install');
+    return;
+  }
 
   // 在循环前做一次 agent + scope 选择，后续每个 skill 复用同一份配置
   let targetAgents: AgentType[];
@@ -2115,6 +2154,17 @@ export async function handleMarketSkill(
 
   spinner.stop(`Found: ${pc.cyan(resolved.name)} ${pc.dim(`v${resolved.currentVersion}`)}`);
 
+  if (options.list) {
+    console.log();
+    p.log.step(pc.bold('Available Skills'));
+    p.log.message(
+      `  ${pc.cyan(resolved.name)}${resolved.currentVersion ? ` ${pc.dim(`v${resolved.currentVersion}`)}` : ''}`
+    );
+    console.log();
+    p.outro('Run without --list to install');
+    return { fallbackToGitHub: false, installed: false, lockPersisted: false };
+  }
+
   let skill: MarketSkill;
   if (options.prefetchedMarketSkill) {
     skill = options.prefetchedMarketSkill;
@@ -2399,6 +2449,7 @@ export async function handleMarketSkill(
     canonicalPath?: string;
     mode: InstallMode;
     symlinkFailed?: boolean;
+    shadowedPath?: string;
     error?: string;
   }[] = [];
 
@@ -2528,6 +2579,17 @@ export async function handleMarketSkill(
       const copiedAgents = symlinkFailures.map((r) => r.agent);
       resultLines.push(
         pc.yellow(`  ⚠ symlink failed for ${formatList(copiedAgents)}, copied instead`)
+      );
+    }
+
+    const shadowedPaths = Array.from(
+      new Set(successful.map((r) => r.shadowedPath).filter((v): v is string => Boolean(v)))
+    );
+    for (const shadowedPath of shadowedPaths) {
+      resultLines.push(
+        pc.yellow(
+          `  ⚠ 检测到旧目录 ${shortenPath(shadowedPath, cwd)}，可能遮蔽新版；请备份或删除该旧目录以生效`
+        )
       );
     }
 
@@ -3166,6 +3228,7 @@ export async function runAdd(args: string[], options: AddOptions = {}): Promise<
       canonicalPath?: string;
       mode: InstallMode;
       symlinkFailed?: boolean;
+      shadowedPath?: string;
       error?: string;
       pluginName?: string;
     }[] = [];
@@ -3403,6 +3466,17 @@ export async function runAdd(args: string[], options: AddOptions = {}): Promise<
         p.log.message(
           pc.dim(
             '  Files were copied instead. On Windows, enable Developer Mode for symlink support.'
+          )
+        );
+      }
+
+      const shadowedPaths = Array.from(
+        new Set(successful.map((r) => r.shadowedPath).filter((v): v is string => Boolean(v)))
+      );
+      for (const shadowedPath of shadowedPaths) {
+        p.log.warn(
+          pc.yellow(
+            `检测到旧目录 ${shortenPath(shadowedPath, cwd)}，可能遮蔽新版；请备份或删除该旧目录以生效`
           )
         );
       }

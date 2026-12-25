@@ -16,7 +16,12 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { installSkillForAgent, installWellKnownSkillForAgent } from '../src/installer.ts';
+import {
+  detectShadowedGlobalSkillPath,
+  installSkillForAgent,
+  installWellKnownSkillForAgent,
+} from '../src/installer.ts';
+import { agents } from '../src/agents.ts';
 
 async function makeSkillSource(root: string, name: string): Promise<string> {
   const dir = join(root, 'source-skill');
@@ -300,6 +305,56 @@ describe('installer file content', () => {
       expect(after).toBe(before);
       expect(after).toContain('v1');
     } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('detectShadowedGlobalSkillPath', () => {
+  it('returns native global skill path when a separate pre-existing directory shadows canonicalDir', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'shadow-detect-'));
+    const canonicalDir = join(root, '.agents', 'skills', 'fantuan-ledger');
+    const nativeGlobalBase = join(root, '.codex', 'skills');
+    const nativeSkillDir = join(nativeGlobalBase, 'fantuan-ledger');
+    const originalGlobalDir = agents.codex.globalSkillsDir;
+
+    try {
+      await mkdir(canonicalDir, { recursive: true });
+      await mkdir(nativeSkillDir, { recursive: true });
+      agents.codex.globalSkillsDir = nativeGlobalBase;
+
+      const shadowed = await detectShadowedGlobalSkillPath('codex', 'fantuan-ledger', canonicalDir);
+      expect(shadowed).toBe(nativeSkillDir);
+    } finally {
+      agents.codex.globalSkillsDir = originalGlobalDir;
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('returns undefined when native global skill path symlinks to canonicalDir or does not exist', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'shadow-detect-clean-'));
+    const canonicalDir = join(root, '.agents', 'skills', 'fantuan-ledger');
+    const nativeGlobalBase = join(root, '.codex', 'skills');
+    const nativeSkillDir = join(nativeGlobalBase, 'fantuan-ledger');
+    const originalGlobalDir = agents.codex.globalSkillsDir;
+
+    try {
+      await mkdir(canonicalDir, { recursive: true });
+      await mkdir(nativeGlobalBase, { recursive: true });
+      agents.codex.globalSkillsDir = nativeGlobalBase;
+
+      // 原生目录不存在
+      expect(
+        await detectShadowedGlobalSkillPath('codex', 'fantuan-ledger', canonicalDir)
+      ).toBeUndefined();
+
+      // 原生路径已经软链到 canonicalDir
+      await symlink(canonicalDir, nativeSkillDir);
+      expect(
+        await detectShadowedGlobalSkillPath('codex', 'fantuan-ledger', canonicalDir)
+      ).toBeUndefined();
+    } finally {
+      agents.codex.globalSkillsDir = originalGlobalDir;
       await rm(root, { recursive: true, force: true });
     }
   });

@@ -1031,4 +1031,72 @@ describe('market install paths', () => {
       lockPersisted: false,
     });
   });
+
+  it('lists market skill without downloading, installing, or writing lock when --list is set', async () => {
+    vi.mocked(marketProvider.resolve).mockResolvedValue({
+      id: 'id-fantuan-ledger',
+      name: 'fantuan-ledger',
+      currentVersion: '1.0.0',
+      authorId: 'author-1',
+    });
+
+    const result = await handleMarketSkill(
+      'fantuan-ledger',
+      {
+        type: 'market',
+        url: 'fantuan-ledger',
+        marketName: 'fantuan-ledger',
+      },
+      { list: true },
+      p.spinner()
+    );
+
+    expect(result).toEqual({
+      fallbackToGitHub: false,
+      installed: false,
+      lockPersisted: false,
+    });
+    expect(marketProvider.installById).not.toHaveBeenCalled();
+    expect(installWellKnownSkillForAgent).not.toHaveBeenCalled();
+    expect(addSkillToLock).not.toHaveBeenCalled();
+    expect(addSkillToLocalLock).not.toHaveBeenCalled();
+    expect(p.outro).toHaveBeenCalledWith('Run without --list to install');
+  });
+
+  it('shows shadowed old directory warning in install summary when installer reports shadowedPath', async () => {
+    vi.mocked(marketProvider.resolve).mockResolvedValue({
+      id: 'id-fantuan-ledger',
+      name: 'fantuan-ledger',
+      currentVersion: '1.0.0',
+      authorId: 'author-1',
+    });
+    vi.mocked(marketProvider.installById).mockResolvedValue({
+      ok: true,
+      data: marketSkill('fantuan-ledger'),
+    } as never);
+    vi.mocked(installWellKnownSkillForAgent).mockResolvedValueOnce({
+      success: true,
+      path: '/Users/tester/.agents/skills/fantuan-ledger',
+      canonicalPath: '/Users/tester/.agents/skills/fantuan-ledger',
+      mode: 'symlink',
+      shadowedPath: '/Users/tester/.codex/skills/fantuan-ledger',
+    });
+
+    await handleMarketSkill(
+      'fantuan-ledger',
+      {
+        type: 'market',
+        url: 'fantuan-ledger',
+        marketName: 'fantuan-ledger',
+      },
+      { agent: ['codex'], global: true, yes: true },
+      p.spinner()
+    );
+
+    const installedNote = vi
+      .mocked(p.note)
+      .mock.calls.find(([, title]) => title === 'Installed')?.[0];
+    expect(installedNote).toContain('检测到旧目录');
+    expect(installedNote).toContain('.codex/skills/fantuan-ledger');
+  });
 });
