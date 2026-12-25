@@ -2,6 +2,13 @@
 
 > 本 CHANGELOG 仅记录 BMC 内部 Fork（`-bmc` 标签）自身的改动，不包含上游 `blueai-skills` 原始项目的版本历史。
 
+## [1.4.7-bmc2.4.1] - 2026-12-25
+
+### 修复
+
+- **Market 与团队 `add --list` 只列不装**：`handleMarketSkill` 与 `handleTeamInstall` 补齐 `--list` 早退，仅展示可用技能与版本（含显式 `@version`），不再下载文件、创建符号链接或写入锁文件。
+- **全局 universal Agent 旧目录遮蔽告警**：Codex 等 universal Agent 全局安装到 `~/.agents/skills/<name>` 时（symlink 与 `--copy` 模式均生效），若原生 `globalSkillsDir`（如 `~/.codex/skills/<name>`）已存在独立的同名旧目录，安装摘要将明确告警提示备份或删除，避免旧版静默遮蔽新版；已指向 canonical 的软链不误报。
+
 ## [1.4.7-bmc2.4.0] - 2026-12-04
 
 ### 新功能

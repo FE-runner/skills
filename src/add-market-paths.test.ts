@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as p from '@clack/prompts';
-import { handleMarketSkill } from './add.ts';
+import { handleMarketSkill, handleTeamInstall } from './add.ts';
 import { marketProvider } from './providers/market.ts';
 import { installWellKnownSkillForAgent } from './installer.ts';
 import { addSkillToLock } from './skill-lock.ts';
@@ -1030,5 +1030,108 @@ describe('market install paths', () => {
       installed: false,
       lockPersisted: false,
     });
+  });
+
+  it('lists market skill without downloading, installing, or writing lock when --list is set', async () => {
+    vi.mocked(marketProvider.resolve).mockResolvedValue({
+      id: 'id-fantuan-ledger',
+      name: 'fantuan-ledger',
+      currentVersion: '1.0.0',
+      authorId: 'author-1',
+    });
+
+    const result = await handleMarketSkill(
+      'fantuan-ledger',
+      {
+        type: 'market',
+        url: 'fantuan-ledger',
+        marketName: 'fantuan-ledger',
+      },
+      { list: true },
+      p.spinner()
+    );
+
+    expect(result).toEqual({
+      fallbackToGitHub: false,
+      installed: false,
+      lockPersisted: false,
+    });
+    expect(marketProvider.installById).not.toHaveBeenCalled();
+    expect(installWellKnownSkillForAgent).not.toHaveBeenCalled();
+    expect(addSkillToLock).not.toHaveBeenCalled();
+    expect(addSkillToLocalLock).not.toHaveBeenCalled();
+    expect(p.outro).toHaveBeenCalledWith('Run without --list to install');
+  });
+
+  it('lists team skills without downloading, installing, or writing lock when --list is set', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: {
+            teamId: 'team-1',
+            teamName: 'Core Team',
+            skills: [
+              {
+                id: 'id-alpha',
+                name: 'alpha',
+                displayName: 'Alpha Skill',
+                installVersion: '1.2.0',
+                releaseId: 'rel-1',
+              },
+            ],
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    try {
+      await handleTeamInstall('team-1', 'Core Team', { list: true }, p.spinner());
+    } finally {
+      fetchSpy.mockRestore();
+    }
+
+    expect(marketProvider.installById).not.toHaveBeenCalled();
+    expect(installWellKnownSkillForAgent).not.toHaveBeenCalled();
+    expect(addSkillToLock).not.toHaveBeenCalled();
+    expect(addSkillToLocalLock).not.toHaveBeenCalled();
+    expect(p.outro).toHaveBeenCalledWith('Run without --list to install');
+  });
+
+  it('shows shadowed old directory warning in install summary when installer reports shadowedPath', async () => {
+    vi.mocked(marketProvider.resolve).mockResolvedValue({
+      id: 'id-fantuan-ledger',
+      name: 'fantuan-ledger',
+      currentVersion: '1.0.0',
+      authorId: 'author-1',
+    });
+    vi.mocked(marketProvider.installById).mockResolvedValue({
+      ok: true,
+      data: marketSkill('fantuan-ledger'),
+    } as never);
+    vi.mocked(installWellKnownSkillForAgent).mockResolvedValueOnce({
+      success: true,
+      path: '/Users/tester/.agents/skills/fantuan-ledger',
+      canonicalPath: '/Users/tester/.agents/skills/fantuan-ledger',
+      mode: 'symlink',
+      shadowedPath: '/Users/tester/.codex/skills/fantuan-ledger',
+    });
+
+    await handleMarketSkill(
+      'fantuan-ledger',
+      {
+        type: 'market',
+        url: 'fantuan-ledger',
+        marketName: 'fantuan-ledger',
+      },
+      { agent: ['codex'], global: true, yes: true },
+      p.spinner()
+    );
+
+    const installedNote = vi
+      .mocked(p.note)
+      .mock.calls.find(([, title]) => title === 'Installed')?.[0];
+    expect(installedNote).toContain('检测到旧目录');
+    expect(installedNote).toContain('.codex/skills/fantuan-ledger');
   });
 });

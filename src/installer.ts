@@ -40,6 +40,8 @@ export interface InstallResult {
   canonicalPath?: string;
   mode: InstallMode;
   symlinkFailed?: boolean;
+  /** universal agent 全局安装时，若原生 globalSkillsDir 存在同名旧目录/文件且与 canonicalDir 不同，记录其路径以便告警 */
+  shadowedPath?: string;
   error?: string;
 }
 
@@ -127,6 +129,44 @@ async function cleanAndCreateDirectory(path: string): Promise<void> {
     // Ignore cleanup errors - mkdir will fail if there's a real problem
   }
   await mkdir(path, { recursive: true });
+}
+
+/**
+ * 检查 universal agent 的原生 globalSkillsDir 下是否存在与 canonicalDir 不同物理位置的同名旧条目。
+ * 例如 codex 全局安装在 ~/.agents/skills/<name>，但 ~/.codex/skills/<name> 已有旧实体目录时会遮蔽新版。
+ */
+export async function detectShadowedGlobalSkillPath(
+  agentType: AgentType,
+  skillName: string,
+  canonicalDir: string
+): Promise<string | undefined> {
+  const nativeGlobalBase = agents[agentType].globalSkillsDir;
+  if (!nativeGlobalBase) return undefined;
+
+  const nativeSkillPath = join(nativeGlobalBase, skillName);
+  if (!isPathSafe(nativeGlobalBase, nativeSkillPath)) return undefined;
+
+  const resolvedCanonical = resolve(canonicalDir);
+  const resolvedNative = resolve(nativeSkillPath);
+  if (resolvedCanonical === resolvedNative) return undefined;
+
+  const stats = await lstat(nativeSkillPath).catch(() => null);
+  if (!stats) return undefined;
+
+  // 如果原生路径（或其父目录）已经指向 canonicalDir，则不会遮蔽
+  const [realCanonical, realNative] = await Promise.all([
+    realpath(resolvedCanonical).catch(() => resolvedCanonical),
+    realpath(resolvedNative).catch(() => resolvedNative),
+  ]);
+  if (realCanonical === realNative) return undefined;
+
+  const [realCanonicalParent, realNativeParent] = await Promise.all([
+    resolveParentSymlinks(canonicalDir),
+    resolveParentSymlinks(nativeSkillPath),
+  ]);
+  if (realCanonicalParent === realNativeParent) return undefined;
+
+  return nativeSkillPath;
 }
 
 /**
@@ -278,11 +318,16 @@ export async function installSkillForAgent(
     if (installMode === 'copy') {
       await cleanAndCreateDirectory(agentDir);
       await copyDirectory(skill.path, agentDir);
+      const shadowedPath =
+        isGlobal && isUniversalAgent(agentType)
+          ? await detectShadowedGlobalSkillPath(agentType, skillName, canonicalDir)
+          : undefined;
 
       return {
         success: true,
         path: agentDir,
         mode: 'copy',
+        ...(shadowedPath ? { shadowedPath } : {}),
       };
     }
 
@@ -292,11 +337,13 @@ export async function installSkillForAgent(
 
     // universal agent 共用 canonical 目录，不再向 agent 专属目录建链。
     if (isGlobal && isUniversalAgent(agentType)) {
+      const shadowedPath = await detectShadowedGlobalSkillPath(agentType, skillName, canonicalDir);
       return {
         success: true,
         path: canonicalDir,
         canonicalPath: canonicalDir,
         mode: 'symlink',
+        ...(shadowedPath ? { shadowedPath } : {}),
       };
     }
 
@@ -516,11 +563,16 @@ export async function installRemoteSkillForAgent(
       await cleanAndCreateDirectory(agentDir);
       const skillMdPath = join(agentDir, 'SKILL.md');
       await writeFile(skillMdPath, skill.content, 'utf-8');
+      const shadowedPath =
+        isGlobal && isUniversalAgent(agentType)
+          ? await detectShadowedGlobalSkillPath(agentType, skillName, canonicalDir)
+          : undefined;
 
       return {
         success: true,
         path: agentDir,
         mode: 'copy',
+        ...(shadowedPath ? { shadowedPath } : {}),
       };
     }
 
@@ -531,11 +583,13 @@ export async function installRemoteSkillForAgent(
 
     // universal agent 共用 canonical 目录。
     if (isGlobal && isUniversalAgent(agentType)) {
+      const shadowedPath = await detectShadowedGlobalSkillPath(agentType, skillName, canonicalDir);
       return {
         success: true,
         path: canonicalDir,
         canonicalPath: canonicalDir,
         mode: 'symlink',
+        ...(shadowedPath ? { shadowedPath } : {}),
       };
     }
 
@@ -670,10 +724,15 @@ export async function installWellKnownSkillForAgent(
     if (installMode === 'copy') {
       await cleanAndCreateDirectory(agentDir);
       await writeSkillFiles(agentDir);
+      const shadowedPath =
+        isGlobal && isUniversalAgent(agentType)
+          ? await detectShadowedGlobalSkillPath(agentType, skillName, canonicalDir)
+          : undefined;
       return {
         success: true,
         path: agentDir,
         mode: 'copy',
+        ...(shadowedPath ? { shadowedPath } : {}),
       };
     }
 
@@ -683,11 +742,13 @@ export async function installWellKnownSkillForAgent(
 
     // universal agent 共用 canonical 目录。
     if (isGlobal && isUniversalAgent(agentType)) {
+      const shadowedPath = await detectShadowedGlobalSkillPath(agentType, skillName, canonicalDir);
       return {
         success: true,
         path: canonicalDir,
         canonicalPath: canonicalDir,
         mode: 'symlink',
+        ...(shadowedPath ? { shadowedPath } : {}),
       };
     }
 
