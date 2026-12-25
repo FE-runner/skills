@@ -358,4 +358,38 @@ describe('detectShadowedGlobalSkillPath', () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it('reports shadowedPath in copy mode for universal agent global install', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'shadow-copy-'));
+    const nativeGlobalBase = join(root, '.codex', 'skills');
+    const skillName = `shadow-copy-test-${Date.now()}`;
+    const nativeSkillDir = join(nativeGlobalBase, skillName);
+    const originalGlobalDir = agents.codex.globalSkillsDir;
+    let installedCanonicalPath: string | undefined;
+
+    try {
+      await mkdir(nativeSkillDir, { recursive: true });
+      agents.codex.globalSkillsDir = nativeGlobalBase;
+
+      const result = await installWellKnownSkillForAgent(
+        {
+          installName: skillName,
+          files: new Map([['SKILL.md', `---\nname: ${skillName}\n---\n`]]),
+        },
+        'codex',
+        { global: true, mode: 'copy' }
+      );
+      installedCanonicalPath = result.path;
+
+      expect(result.success).toBe(true);
+      expect(result.mode).toBe('copy');
+      expect(result.shadowedPath).toBe(nativeSkillDir);
+    } finally {
+      agents.codex.globalSkillsDir = originalGlobalDir;
+      if (installedCanonicalPath) {
+        await rm(installedCanonicalPath, { recursive: true, force: true });
+      }
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });

@@ -318,11 +318,16 @@ export async function installSkillForAgent(
     if (installMode === 'copy') {
       await cleanAndCreateDirectory(agentDir);
       await copyDirectory(skill.path, agentDir);
+      const shadowedPath =
+        isGlobal && isUniversalAgent(agentType)
+          ? await detectShadowedGlobalSkillPath(agentType, skillName, canonicalDir)
+          : undefined;
 
       return {
         success: true,
         path: agentDir,
         mode: 'copy',
+        ...(shadowedPath ? { shadowedPath } : {}),
       };
     }
 
@@ -558,11 +563,16 @@ export async function installRemoteSkillForAgent(
       await cleanAndCreateDirectory(agentDir);
       const skillMdPath = join(agentDir, 'SKILL.md');
       await writeFile(skillMdPath, skill.content, 'utf-8');
+      const shadowedPath =
+        isGlobal && isUniversalAgent(agentType)
+          ? await detectShadowedGlobalSkillPath(agentType, skillName, canonicalDir)
+          : undefined;
 
       return {
         success: true,
         path: agentDir,
         mode: 'copy',
+        ...(shadowedPath ? { shadowedPath } : {}),
       };
     }
 
@@ -714,10 +724,15 @@ export async function installWellKnownSkillForAgent(
     if (installMode === 'copy') {
       await cleanAndCreateDirectory(agentDir);
       await writeSkillFiles(agentDir);
+      const shadowedPath =
+        isGlobal && isUniversalAgent(agentType)
+          ? await detectShadowedGlobalSkillPath(agentType, skillName, canonicalDir)
+          : undefined;
       return {
         success: true,
         path: agentDir,
         mode: 'copy',
+        ...(shadowedPath ? { shadowedPath } : {}),
       };
     }
 

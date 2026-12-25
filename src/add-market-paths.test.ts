@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as p from '@clack/prompts';
-import { handleMarketSkill } from './add.ts';
+import { handleMarketSkill, handleTeamInstall } from './add.ts';
 import { marketProvider } from './providers/market.ts';
 import { installWellKnownSkillForAgent } from './installer.ts';
 import { addSkillToLock } from './skill-lock.ts';
@@ -1056,6 +1056,41 @@ describe('market install paths', () => {
       installed: false,
       lockPersisted: false,
     });
+    expect(marketProvider.installById).not.toHaveBeenCalled();
+    expect(installWellKnownSkillForAgent).not.toHaveBeenCalled();
+    expect(addSkillToLock).not.toHaveBeenCalled();
+    expect(addSkillToLocalLock).not.toHaveBeenCalled();
+    expect(p.outro).toHaveBeenCalledWith('Run without --list to install');
+  });
+
+  it('lists team skills without downloading, installing, or writing lock when --list is set', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: {
+            teamId: 'team-1',
+            teamName: 'Core Team',
+            skills: [
+              {
+                id: 'id-alpha',
+                name: 'alpha',
+                displayName: 'Alpha Skill',
+                installVersion: '1.2.0',
+                releaseId: 'rel-1',
+              },
+            ],
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    try {
+      await handleTeamInstall('team-1', 'Core Team', { list: true }, p.spinner());
+    } finally {
+      fetchSpy.mockRestore();
+    }
+
     expect(marketProvider.installById).not.toHaveBeenCalled();
     expect(installWellKnownSkillForAgent).not.toHaveBeenCalled();
     expect(addSkillToLock).not.toHaveBeenCalled();

@@ -1533,7 +1533,7 @@ async function resolveExpectedReleaseSeq(params: {
   };
 }
 
-async function handleTeamInstall(
+export async function handleTeamInstall(
   teamId: string,
   teamName: string,
   options: AddOptions,
@@ -2155,10 +2155,11 @@ export async function handleMarketSkill(
   spinner.stop(`Found: ${pc.cyan(resolved.name)} ${pc.dim(`v${resolved.currentVersion}`)}`);
 
   if (options.list) {
+    const listVersion = version || resolved.currentVersion;
     console.log();
     p.log.step(pc.bold('Available Skills'));
     p.log.message(
-      `  ${pc.cyan(resolved.name)}${resolved.currentVersion ? ` ${pc.dim(`v${resolved.currentVersion}`)}` : ''}`
+      `  ${pc.cyan(resolved.name)}${listVersion ? ` ${pc.dim(`v${listVersion}`)}` : ''}`
     );
     console.log();
     p.outro('Run without --list to install');
