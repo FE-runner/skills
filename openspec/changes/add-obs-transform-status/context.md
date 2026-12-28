@@ -24,3 +24,6 @@
    - 并发：通过，服务端 `retry` 对并发 `PENDING`/`RUNNING` 返回 409，CLI 如实报错；
    - 兼容/迁移：通过，`publish` 默认异步行为不变，仅新增 3 个 `obs` 保留字（`skills`/`status`/`retry`）。
 5. 实施就绪：Tasks 1.1–6.1 均含明确文件路径、方法签名/参数与可执行验证命令，无模糊描述。
+
+## 审查记录
+- review-plan：2 轮，正常清零（第 1 轮修复 1 条 Critical：补齐 `NONE` 宽限语义与单查 Scenario 并统一三处口径；第 2 轮 Critical 0、Warning 1 影响落地=否已落 `review-findings.md`）。

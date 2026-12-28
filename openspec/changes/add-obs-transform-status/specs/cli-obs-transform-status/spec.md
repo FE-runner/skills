@@ -50,6 +50,10 @@ CLI SHALL 提供 `skills obs status <name> [--version <ver>] [--detail] [--json]
 - **WHEN** 服务端返回 `latestAttemptStatus="FAILED"` 且 `usingLastGood=true`
 - **THEN** CLI 展示最近尝试失败原因 `note`，并明确说明当前仍沿用上一版可用可观测产物（`activeStatus`）
 
+#### Scenario: 无改造记录（NONE）
+- **WHEN** 用户执行 `skills obs status my-skill` 且服务端返回 `latestAttemptStatus="NONE"`
+- **THEN** CLI 展示“无改造记录”提示，退出码为 0
+
 #### Scenario: 缺少 Skill 名称参数
 - **WHEN** 用户执行 `skills obs status` 未提供 `<name>`
 - **THEN** CLI 本地报参数错误并置 `process.exitCode = 1`，不发起网络请求
@@ -85,6 +89,10 @@ CLI SHALL 提供 `skills obs retry <name> [--version <ver>] [--wait] [--wait-tim
 #### Scenario: 轮询到达失败终态
 - **WHEN** 轮询期间 `latestAttemptStatus` 变为 `FAILED`
 - **THEN** 轮询立即结束，输出失败原因 `note`（若 `usingLastGood=true` 注明仍沿用上一版可用产物）并置 `process.exitCode = 1`
+
+#### Scenario: 轮询遇到 NONE 宽限后未触发改造
+- **WHEN** 轮询（`publish --wait` 或 `obs retry --wait`）首次遇到 `latestAttemptStatus="NONE"`
+- **THEN** CLI 在超时范围内宽限继续轮询最多 2 次；若期间转为其他状态则按对应状态继续，若连续 3 次均为 `NONE` 则停止轮询、提示“未触发可观测改造”并以退出码 0 结束
 
 #### Scenario: 轮询超时
 - **WHEN** 超过 `--wait-timeout` 秒后 `latestAttemptStatus` 仍为 `PENDING` 或 `RUNNING`

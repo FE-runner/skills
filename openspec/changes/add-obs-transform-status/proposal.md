@@ -14,7 +14,7 @@
 2. **`publish --wait`（上传后等待改造结果）**：
    - 新增 `--wait` 与 `--wait-timeout <seconds>`（默认 180 秒，正整数）选项；默认仍异步返回不破坏既有脚本。
    - 推送成功且本次开启可观测（非 `--no-collect` 或服务端强制开启）但未传 `--wait` 时，打印一行后续查询提示（`obs status <name>`）。
-   - 传入 `--wait` 时，以 `skillId + targetVersion` 轮询 `GET /api/skill/obsPreview?statusOnly=1`（3 秒间隔），直到 `latestAttemptStatus` 进入终态（`SUCCESS` / `SIGNATURE_ONLY` / `FAILED` / `NONE`）或超时：
+   - 传入 `--wait` 时，以 `skillId + targetVersion` 轮询 `GET /api/skill/obsPreview?statusOnly=1`（3 秒间隔），直到 `latestAttemptStatus` 进入终态（`SUCCESS` / `SIGNATURE_ONLY` / `FAILED`）、连续 3 次为 `NONE`（首遇 `NONE` 后宽限轮询最多 2 次，视为未触发可观测改造并退出码 0）或超时：
      - `SUCCESS` / `SIGNATURE_ONLY`：打印改造结果，保持退出码 0；
      - `FAILED`：打印失败原因 `note`（若 `usingLastGood=true` 明确注明仍沿用上一版可用产物），置 `process.exitCode = 1`；
      - 超时或轮询期间 API 报错：按失败上报当前状态并提示稍后执行 `obs status <name>`，置 `process.exitCode = 1`。

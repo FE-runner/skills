@@ -42,7 +42,7 @@
   - 进行中态：`PENDING`、`RUNNING`（继续轮询）。
   - 成功终态：`SUCCESS`、`SIGNATURE_ONLY`（退出码 0）。
   - 失败终态：`FAILED`（退出码 1，打印 `note`；若 `usingLastGood` 为真额外说明当前仍沿用上一版可用产物）。
-  - `NONE` 态：推送后服务端可能极短暂尚未落库或未开启改造；若在 `publish --wait` 首次轮询即遇到 `NONE`，允许在超时内继续轮询最多 2 次宽限，连续仍为 `NONE` 则按“未触发可观测改造”提示并结束（退出码 0），避免死等 180 秒。`obs status` 单查遇到 `NONE` 直接展示“无改造记录”。
+  - `NONE` 态：推送或触发重试后服务端可能极短暂尚未落库或未开启改造；共享轮询函数（同时服务 `publish --wait` 与 `obs retry --wait`）在遇到 `NONE` 时允许在超时内继续宽限轮询最多 2 次（共连续 3 次 `NONE`），仍为 `NONE` 则按“未触发可观测改造”提示并结束（退出码 0），避免死等 180 秒。`obs status` 单查遇到 `NONE` 直接展示“无改造记录”。
 
 ### 5. `obs` 子命令 `--api-key` 支持
 - **决策**：`obs skills` / `obs status` / `obs retry` 支持 `--api-key <key>`（与 `publish`/`withdraw` 保持一致），通过 `getApiKey({ flagKey })` 统一读取凭证。
