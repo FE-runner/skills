@@ -10,6 +10,7 @@
    建议: 将「轮询超时」Scenario 的 WHEN 扩为“仍为 `PENDING`、`RUNNING` 或处于 NONE 宽限未满 3 次”，并明确该情形按超时语义（上报当前状态、提示稍后 `obs status`、退出码 1）处理；或维持现状并在 design 决策 4 加一句说明该边界按超时处理。
    可自动修复：否
    影响落地：否
+   - 解决：本 change 内修复（commit 37aabcd）— 用户归档前核对确认
 
 ## 代码审查
 
@@ -21,7 +22,9 @@
    建议: 以 context.md「实施说明」与 src/publish.ts:363 为准，机械更新上述三处：判定条件改为 `data.collectEnabled === true || collectEnabled !== false || isPublic === true`，并删去"透传 collectForcedBySignature/collectForcedByVisibility"的说法（采纳推荐方向：统一为 context.md 口径）。
    可自动修复：是
    影响落地：否
+   - 解决：本 change 内修复（commit 13942b3）— 同步 proposal.md/tasks.md 的 collectEnabled 口径与实现一致
 2. [src/obs-transform.ts:30-32] — `isObsInProgressStatus()` 导出函数全仓（src/ 与 tests/）零调用方：`waitForObsTransform` 的"进行中"判断是隐式的（非终态即继续轮询），未使用该函数，属本次 diff 引入的无使用者抽象（ponytail：不引入没有当前使用者的抽象）。
    建议: 删除该导出（采纳推荐方向：删除，符合"删除优先于新增"；type-check 与既有测试可验证未改坏）。
    可自动修复：是
    影响落地：否
+   - 解决：本 change 内修复（commit 13942b3）— 删除未使用的 isObsInProgressStatus 导出
