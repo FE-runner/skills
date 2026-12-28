@@ -2,6 +2,16 @@
 
 > 本 CHANGELOG 仅记录 BMC 内部 Fork（`-bmc` 标签）自身的改动，不包含上游 `blueai-skills` 原始项目的版本历史。
 
+## [1.4.7-bmc2.5.0] - 2026-12-28
+
+### 新功能
+
+- **Skill 可观测改造状态查询与重试（`obs skills` / `obs status` / `obs retry`）**：新增 3 个 `obs` 子命令，直接复用 Skills Market 现有 API（支持 API Key 鉴权与 `--api-key` 临时覆盖）：
+  - `obs skills [--search <kw>] [--status <status>] [--json]`：列出当前作者名下所有可观测 Skill 与各版本改造状态（与网页端「Skill 观测」同源）。
+  - `obs status <name> [--version <ver>] [--detail] [--json]`：查询单个 Skill 指定版本的生效状态、最近尝试状态、`usingLastGood` 降级说明及失败原因 `note`；`--detail` 额外输出改造摘要、改写数量与精修条目。
+  - `obs retry <name> [--version <ver>] [--wait] [--wait-timeout <秒>]`：触发改造重试，可选 `--wait` 轮询等待最终结果。
+- **`publish --wait` 阻塞等待改造结果**：`publish` 默认保持异步返回（开启可观测时输出 `obs status <name>` 提示）；传入 `--wait`（可选 `--wait-timeout <秒>`，默认 180 秒）后按 3 秒间隔轮询 `obsPreview`，改造失败或超时退出码为 1；本地拦截 `--no-collect --wait` 参数冲突。
+
 ## [1.4.7-bmc2.4.1] - 2026-12-25
 
 ### 修复

@@ -5,6 +5,10 @@ vi.mock('./providers/market.ts', () => ({
     createObservability: vi.fn(),
     listObservability: vi.fn(),
     renewObservability: vi.fn(),
+    resolveMine: vi.fn(),
+    getObsPreview: vi.fn(),
+    listObsSkills: vi.fn(),
+    retryObsTransform: vi.fn(),
   },
 }));
 vi.mock('./auth.ts', () => ({
@@ -990,6 +994,174 @@ describe('obs', () => {
 
     it('pickPlatformCommand 按 unix 检测结果返回 cmd.unix（显式断言，防平台漂移）', () => {
       expect(pickPlatformCommand(CMD)).toBe(CMD.unix);
+    });
+  });
+
+  describe('obs skills / status / retry 子命令', () => {
+    it('rejects skills/status/retry as reserved agentName under obs add', () => {
+      for (const kw of ['skills', 'status', 'retry']) {
+        expect(parseObsOptions(['add', kw]).error).toContain('子命令关键字');
+      }
+    });
+
+    it('parses obs skills, status, and retry options', () => {
+      expect(
+        parseObsOptions(['skills', '--search', 'demo', '--status', 'FAILED', '--json'])
+      ).toEqual({
+        help: false,
+        subcommand: 'skills',
+        search: 'demo',
+        statusFilter: 'FAILED',
+        json: true,
+        apiKey: undefined,
+      });
+      expect(
+        parseObsOptions(['status', 'my-skill', '--version', '1.2.0', '--detail', '--json'])
+      ).toEqual({
+        help: false,
+        subcommand: 'status',
+        skillName: 'my-skill',
+        version: '1.2.0',
+        detail: true,
+        json: true,
+        apiKey: undefined,
+      });
+      expect(
+        parseObsOptions([
+          'retry',
+          'my-skill',
+          '--version',
+          '1.2.0',
+          '--wait',
+          '--wait-timeout',
+          '60',
+        ])
+      ).toEqual({
+        help: false,
+        subcommand: 'retry',
+        skillName: 'my-skill',
+        version: '1.2.0',
+        wait: true,
+        waitTimeout: 60,
+        apiKey: undefined,
+      });
+      expect(parseObsOptions(['status']).error).toContain('缺少 Skill 名称');
+      expect(parseObsOptions(['retry']).error).toContain('缺少 Skill 名称');
+    });
+
+    it('runs obs skills and supports --json output', async () => {
+      const payload = {
+        list: [
+          {
+            id: 's1',
+            name: 'my-skill',
+            displayName: '我的技能',
+            version: '1.0.0',
+            currentVersion: '1.0.0',
+            draftVersion: null,
+            collectEnabled: true,
+            updatedAt: '2026-12-28T00:00:00Z',
+            latestCandidateStatus: 'SUCCESS',
+            versions: [],
+          },
+        ],
+        pagination: { page: 1, pageSize: 100, total: 1, totalPages: 1 },
+      };
+      vi.mocked(marketProvider.listObsSkills).mockResolvedValue({ ok: true, data: payload });
+
+      await runObs(['skills', '--search', 'my', '--status', 'SUCCESS', '--json']);
+
+      expect(marketProvider.listObsSkills).toHaveBeenCalledWith(
+        { page: 1, pageSize: 100, search: 'my', status: 'SUCCESS' },
+        'sk-test'
+      );
+      const parsed = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+      expect(parsed.list[0].name).toBe('my-skill');
+    });
+
+    it('runs obs status with statusOnly=1 by default and statusOnly=false with --detail', async () => {
+      vi.mocked(marketProvider.resolveMine).mockResolvedValue({
+        ok: true,
+        data: { id: 's1', name: 'my-skill', currentVersion: '1.0.0', authorId: 'u1' },
+      });
+      vi.mocked(marketProvider.getObsPreview).mockResolvedValue({
+        ok: true,
+        data: {
+          status: 'SUCCESS',
+          activeStatus: 'SUCCESS',
+          latestAttemptStatus: 'SUCCESS',
+          usingLastGood: false,
+          note: null,
+          summary: '已埋点',
+          rewrites: [{}],
+          items: [{ title: '节点 1' }],
+        },
+      });
+
+      await runObs(['status', 'my-skill']);
+      expect(marketProvider.getObsPreview).toHaveBeenLastCalledWith(
+        { skillId: 's1', version: '1.0.0', statusOnly: true },
+        'sk-test'
+      );
+
+      logSpy.mockClear();
+      await runObs(['status', 'my-skill', '--version', '1.1.0', '--detail']);
+      expect(marketProvider.getObsPreview).toHaveBeenLastCalledWith(
+        { skillId: 's1', version: '1.1.0', statusOnly: false },
+        'sk-test'
+      );
+      const out = logSpy.mock.calls.map((c: unknown[]) => String(c[0])).join('\n');
+      expect(out).toContain('已埋点');
+      expect(out).toContain('改写数量: 1');
+    });
+
+    it('runs obs retry with --wait and handles missing version / 409 conflict', async () => {
+      vi.mocked(marketProvider.resolveMine).mockResolvedValueOnce({
+        ok: true,
+        data: { id: 's1', name: 'my-skill', currentVersion: '', authorId: 'u1' },
+      });
+      await runObs(['retry', 'my-skill']);
+      expect(process.exitCode).toBe(1);
+      expect(marketProvider.retryObsTransform).not.toHaveBeenCalled();
+
+      process.exitCode = undefined;
+      vi.mocked(marketProvider.resolveMine).mockResolvedValueOnce({
+        ok: true,
+        data: { id: 's1', name: 'my-skill', currentVersion: '1.0.0', authorId: 'u1' },
+      });
+      vi.mocked(marketProvider.retryObsTransform).mockResolvedValueOnce({
+        ok: false,
+        status: 409,
+        message: '任务正在运行',
+      });
+      await runObs(['retry', 'my-skill']);
+      expect(process.exitCode).toBe(1);
+      expect(
+        errorSpy.mock.calls.some((c: unknown[]) => String(c[0]).includes('排队或运行中'))
+      ).toBe(true);
+
+      process.exitCode = undefined;
+      vi.mocked(marketProvider.resolveMine).mockResolvedValueOnce({
+        ok: true,
+        data: { id: 's1', name: 'my-skill', currentVersion: '1.0.0', authorId: 'u1' },
+      });
+      vi.mocked(marketProvider.retryObsTransform).mockResolvedValueOnce({
+        ok: true,
+        data: { triggered: true },
+      });
+      vi.mocked(marketProvider.getObsPreview).mockResolvedValueOnce({
+        ok: true,
+        data: {
+          status: 'SIGNATURE_ONLY',
+          activeStatus: 'SIGNATURE_ONLY',
+          latestAttemptStatus: 'SIGNATURE_ONLY',
+          usingLastGood: false,
+          note: null,
+        },
+      });
+      await runObs(['retry', 'my-skill', '--wait']);
+      expect(process.exitCode).toBeUndefined();
+      expect(logSpy.mock.calls.some((c: unknown[]) => String(c[0]).includes('仅签名'))).toBe(true);
     });
   });
 });

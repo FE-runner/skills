@@ -163,6 +163,12 @@ ${BOLD}Observability:${RESET}
                            (double-confirms when a local install already exists)
   obs uninstall [--purge]  Uninstall ${OBSERVABILITY_COMPONENT_NAME} on this machine
                            (--purge also deletes local data in ~/.loongsuite-pilot)
+  obs skills [options]     List your Skills and their observability transform status
+                           (--search <kw>, --status <status>, --json)
+  obs status <name>        Check observability transform status for one Skill
+                           (--version <ver>, --detail, --json)
+  obs retry <name>         Retry observability transform for one Skill
+                           (--version <ver>, --wait, --wait-timeout <seconds>)
 ${BOLD}Collection Consent:${RESET}
   track list               List skills and collection-consent status (default: project)
   track on <skill>         Record consent=true (default: project; no reinstall)
@@ -181,6 +187,8 @@ ${BOLD}Publishing:${RESET}
                            --public            Push as a PUBLIC Skill (goes to PENDING review)
                            --collect           Enable data collection transformation (default)
                            --no-collect        Keep unenabled observability off; enabled cannot be disabled
+                           --wait              Wait for observability transform result after push
+                           --wait-timeout <s>  Timeout in seconds for --wait (default: 180)
                            --api-key <key>     Use an API key for this request only
   withdraw <name>          Withdraw a public Skill stuck in PENDING review
 
@@ -262,6 +270,9 @@ ${BOLD}Examples:${RESET}
   ${DIM}$${RESET} ${BIN_NAME} obs refresh <agentId>          ${DIM}# re-issue the token; old one invalidated${RESET}
   ${DIM}$${RESET} ${BIN_NAME} obs install <agentId>         ${DIM}# re-issue the token and install on this machine${RESET}
   ${DIM}$${RESET} ${BIN_NAME} obs uninstall               ${DIM}# uninstall ${OBSERVABILITY_COMPONENT_NAME} (--purge removes local data)${RESET}
+  ${DIM}$${RESET} ${BIN_NAME} obs skills                  ${DIM}# list your Skills' observability transform status${RESET}
+  ${DIM}$${RESET} ${BIN_NAME} obs status my-skill         ${DIM}# check observability transform result for one Skill${RESET}
+  ${DIM}$${RESET} ${BIN_NAME} obs retry my-skill --wait   ${DIM}# retry observability transform and wait for result${RESET}
 
   ${DIM}$${RESET} ${BIN_NAME} track list                       ${DIM}# list project collection consent${RESET}
   ${DIM}$${RESET} ${BIN_NAME} track off my-skill               ${DIM}# disable project collection consent${RESET}
