@@ -4,6 +4,12 @@ import { marketProvider } from './providers/market.ts';
 import { getApiKey, API_KEY_MISSING_HINT } from './auth.ts';
 import { reportApiFailure } from './api-error.ts';
 import { BIN_NAME } from './branding.ts';
+import {
+  formatObsStatusLabel,
+  parseWaitTimeoutSeconds,
+  reportWaitOutcome,
+  waitForObsTransform,
+} from './obs-transform.ts';
 
 const SKILL_MD_FILENAME = 'SKILL.md';
 /** 二进制检测采样字节数，参考 Git 的检测量级 */
@@ -116,6 +122,10 @@ export interface PublishOptions {
   changelog?: string;
   /** 默认为 true；--no-collect 时请求保持关闭；已开启后不可关闭，不区分发布范围 */
   collectEnabled?: boolean;
+  /** `--wait` flag：推送后轮询等待可观测改造结果 */
+  wait?: boolean;
+  /** `--wait-timeout <seconds>`：轮询超时秒数（正整数，默认 180） */
+  waitTimeout?: number;
   /** `--api-key` flag：单次调用临时覆盖凭证，不落盘 */
   apiKey?: string;
   /** 参数解析错误（如 `--api-key` 缺值）；命中时应直接报错退出 */
@@ -134,6 +144,8 @@ export function parsePublishOptions(args: string[]): PublishOptions {
   let category: string | undefined;
   let changelog: string | undefined;
   let collectEnabled = true;
+  let wait = false;
+  let waitTimeout: number | undefined;
   let apiKey: string | undefined;
   let error: string | undefined;
 
@@ -178,6 +190,15 @@ export function parsePublishOptions(args: string[]): PublishOptions {
       } else {
         apiKey = value;
       }
+    } else if (arg === '--wait-timeout') {
+      const parsed = parseWaitTimeoutSeconds(args[++i]);
+      if (parsed.error) {
+        error = parsed.error;
+        break;
+      }
+      waitTimeout = parsed.value;
+    } else if (arg === '--wait') {
+      wait = true;
     } else if (arg === '--public') {
       isPublic = true;
     } else if (arg === '--collect') {
@@ -195,6 +216,9 @@ export function parsePublishOptions(args: string[]): PublishOptions {
   if (!error && isPublic && collectEnabled === false) {
     error = '公开发布必须开启可观测，不能使用 --no-collect';
   }
+  if (!error && wait && collectEnabled === false) {
+    error = '--no-collect 与 --wait 不能同时使用';
+  }
 
   return {
     path: resolve(path ?? process.cwd()),
@@ -207,6 +231,8 @@ export function parsePublishOptions(args: string[]): PublishOptions {
     category,
     changelog,
     collectEnabled,
+    ...(wait ? { wait } : {}),
+    ...(waitTimeout !== undefined ? { waitTimeout } : {}),
     apiKey,
     ...(error ? { error } : {}),
   };
@@ -230,6 +256,8 @@ export async function runPublish(args: string[]): Promise<void> {
     category,
     changelog,
     collectEnabled,
+    wait,
+    waitTimeout,
     apiKey: flagApiKey,
     error: optionsError,
   } = parsePublishOptions(args);
@@ -330,5 +358,24 @@ export async function runPublish(args: string[]): Promise<void> {
     process.exitCode = 1;
   } else if (teamIds && teamIds.length > 0) {
     console.log(`✓ 已提交团队审核: ${teamIds.join(', ')}`);
+  }
+
+  const obsEnabled = data.collectEnabled === true || collectEnabled !== false || isPublic === true;
+
+  if (wait) {
+    const targetVersion = data.version ?? data.currentVersion ?? version;
+    console.log(`等待可观测改造结果: ${data.name}${targetVersion ? ` (v${targetVersion})` : ''}…`);
+    const outcome = await waitForObsTransform({
+      skillId: data.skillId,
+      version: targetVersion,
+      apiKey,
+      timeoutSeconds: waitTimeout,
+      onProgress: (status, elapsedSeconds) => {
+        console.log(`  [${elapsedSeconds}s] 当前状态: ${formatObsStatusLabel(status)}`);
+      },
+    });
+    reportWaitOutcome(data.name, targetVersion, outcome);
+  } else if (obsEnabled) {
+    console.log(`提示: 可运行 \`${BIN_NAME} obs status ${data.name}\` 查看可观测改造结果`);
   }
 }

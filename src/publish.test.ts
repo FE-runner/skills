@@ -7,6 +7,7 @@ vi.mock('./providers/market.ts', () => ({
   marketProvider: {
     push: vi.fn(),
     publishToTeam: vi.fn(),
+    getObsPreview: vi.fn(),
   },
 }));
 vi.mock('./auth.ts', () => ({
@@ -797,6 +798,109 @@ describe('publish', () => {
       const [, , , , visibility, teamIds] = vi.mocked(marketProvider.push).mock.calls[0]!;
       expect(visibility).toBe('PUBLIC');
       expect(teamIds).toEqual(['team-a']);
+    });
+  });
+
+  describe('--wait and observability transform status', () => {
+    beforeEach(() => writeSkillMd());
+
+    it('rejects --no-collect combined with --wait before reading files', () => {
+      const opts = parsePublishOptions(['--no-collect', '--wait']);
+      expect(opts.error).toContain('--no-collect 与 --wait 不能同时使用');
+    });
+
+    it('rejects invalid --wait-timeout values', () => {
+      expect(parsePublishOptions(['--wait', '--wait-timeout', '0']).error).toBeTruthy();
+      expect(parsePublishOptions(['--wait', '--wait-timeout', 'abc']).error).toBeTruthy();
+      expect(parsePublishOptions(['--wait', '--wait-timeout', '90']).waitTimeout).toBe(90);
+    });
+
+    it('prints obs status hint when observability is enabled without --wait', async () => {
+      vi.mocked(marketProvider.push).mockResolvedValue({
+        ok: true,
+        data: {
+          skillId: 's1',
+          name: 'my-skill',
+          version: '1.0.1',
+          currentVersion: '1.0.1',
+          visibility: 'PRIVATE',
+          status: 'APPROVED',
+        },
+      });
+
+      await runPublish([dir]);
+
+      expect(
+        logSpy.mock.calls.some((c: unknown[]) => String(c[0]).includes('obs status my-skill'))
+      ).toBe(true);
+      expect(marketProvider.getObsPreview).not.toHaveBeenCalled();
+    });
+
+    it('polls obsPreview until SUCCESS when --wait is passed', async () => {
+      vi.mocked(marketProvider.push).mockResolvedValue({
+        ok: true,
+        data: {
+          skillId: 's1',
+          name: 'my-skill',
+          version: '2.0.0',
+          currentVersion: '1.0.0',
+          visibility: 'PUBLIC',
+          status: 'PENDING',
+          collectEnabled: true,
+        },
+      });
+      vi.mocked(marketProvider.getObsPreview).mockResolvedValueOnce({
+        ok: true,
+        data: {
+          status: 'SUCCESS',
+          activeStatus: 'SUCCESS',
+          latestAttemptStatus: 'SUCCESS',
+          usingLastGood: false,
+          note: null,
+        },
+      });
+
+      await runPublish([dir, '--public', '--wait']);
+
+      expect(marketProvider.getObsPreview).toHaveBeenCalledWith(
+        { skillId: 's1', version: '2.0.0', statusOnly: true },
+        'sk-test'
+      );
+      expect(process.exitCode).toBeUndefined();
+      expect(
+        logSpy.mock.calls.some((c: unknown[]) => String(c[0]).includes('可观测改造完成'))
+      ).toBe(true);
+    });
+
+    it('sets exitCode=1 and prints failure note when --wait sees FAILED', async () => {
+      vi.mocked(marketProvider.push).mockResolvedValue({
+        ok: true,
+        data: {
+          skillId: 's1',
+          name: 'my-skill',
+          version: '1.0.2',
+          currentVersion: '1.0.2',
+          visibility: 'PRIVATE',
+          status: 'APPROVED',
+        },
+      });
+      vi.mocked(marketProvider.getObsPreview).mockResolvedValueOnce({
+        ok: true,
+        data: {
+          status: 'SUCCESS',
+          activeStatus: 'SUCCESS',
+          latestAttemptStatus: 'FAILED',
+          usingLastGood: true,
+          note: 'frontmatter 解析错误',
+        },
+      });
+
+      await runPublish([dir, '--wait']);
+
+      expect(process.exitCode).toBe(1);
+      const errOut = errorSpy.mock.calls.map((c: unknown[]) => String(c[0])).join('\n');
+      expect(errOut).toContain('frontmatter 解析错误');
+      expect(errOut).toContain('仍沿用上一版可用可观测产物');
     });
   });
 });

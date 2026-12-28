@@ -121,7 +121,7 @@ CLI SHALL 通过**纯本地文件信号**检测本机 LoongSuite Pilot 安装状
 
 #### Scenario: agentName 为保留字拒绝
 
-- **WHEN** 用户意图创建名为 `list`/`refresh`/`add`/`install`/`uninstall` 的接入记录（如 `skills obs list`），而该位置参数已被子命令语义占用
+- **WHEN** 用户意图创建名为 `list`/`refresh`/`add`/`install`/`uninstall`/`skills`/`status`/`retry` 的接入记录（如 `skills obs add status`），而该位置参数已被子命令语义占用
 - **THEN** CLI 提示保留字冲突并退出非零，不发起创建请求
 
 ### Requirement: 在本机一键安装（install）

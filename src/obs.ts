@@ -8,16 +8,42 @@ import type { ObservabilityInstallCommand } from './providers/market.ts';
 import { getApiKey } from './auth.ts';
 import { reportApiFailure } from './api-error.ts';
 import { BIN_NAME, OBSERVABILITY_COMPONENT_NAME } from './branding.ts';
+import {
+  formatObsStatusLabel,
+  parseWaitTimeoutSeconds,
+  printObsSkillList,
+  printObsStatus,
+  reportWaitOutcome,
+  waitForObsTransform,
+} from './obs-transform.ts';
 
 /**
- * 子命令/别名关键字。`obs list` / `obs refresh` / `obs install` 已有子命令语义，
+ * 子命令/别名关键字。`obs list` / `obs refresh` / `obs install` / `obs uninstall` /
+ * `obs skills` / `obs status` / `obs retry` 已有子命令语义，
  * `obs add <name>` 与 `obs <name>` 等价（add 为 create 语义的别名），
  * 因此这些关键字不能再被当作接入名（agentName）。
  * 接入为单一 loongsuite 方案：创建不再需要 `--agent`。
  */
-const RESERVED_OBS_KEYWORDS = new Set(['add', 'list', 'refresh', 'install', 'uninstall']);
+const RESERVED_OBS_KEYWORDS = new Set([
+  'add',
+  'list',
+  'refresh',
+  'install',
+  'uninstall',
+  'skills',
+  'status',
+  'retry',
+]);
 
-export type ObsSubcommand = 'create' | 'list' | 'refresh' | 'install' | 'uninstall';
+export type ObsSubcommand =
+  | 'create'
+  | 'list'
+  | 'refresh'
+  | 'install'
+  | 'uninstall'
+  | 'skills'
+  | 'status'
+  | 'retry';
 
 export interface ObsOptions {
   subcommand?: ObsSubcommand;
@@ -29,6 +55,24 @@ export interface ObsOptions {
   agentId?: string;
   /** uninstall：连同本地数据（~/.loongsuite-pilot）一起删除 */
   purge?: boolean;
+  /** status/retry：目标 Skill 名称 */
+  skillName?: string;
+  /** status/retry：显式指定的版本号 */
+  version?: string;
+  /** status：拉取完整预览（summary/rewrites/items） */
+  detail?: boolean;
+  /** skills：按名称/展示名搜索 */
+  search?: string;
+  /** skills：按改造状态筛选 */
+  statusFilter?: string;
+  /** skills/status：以 JSON 输出 */
+  json?: boolean;
+  /** retry：触发后轮询等待改造结果 */
+  wait?: boolean;
+  /** retry：轮询超时秒数（正整数，默认 180） */
+  waitTimeout?: number;
+  /** `--api-key`：单次调用临时覆盖凭证，不落盘 */
+  apiKey?: string;
   help: boolean;
   /** 本地参数校验/保留字冲突错误消息（非空时命令应立即失败，不发起请求） */
   error?: string;
@@ -52,6 +96,14 @@ export function parseObsOptions(args: string[]): ObsOptions {
   const positionals: string[] = [];
   let note: string | undefined;
   let purge = false;
+  let version: string | undefined;
+  let detail = false;
+  let search: string | undefined;
+  let statusFilter: string | undefined;
+  let json = false;
+  let wait = false;
+  let waitTimeout: number | undefined;
+  let apiKey: string | undefined;
   let help = false;
 
   for (let i = 0; i < args.length; i++) {
@@ -62,6 +114,30 @@ export function parseObsOptions(args: string[]): ObsOptions {
       note = args[++i];
     } else if (arg === '--purge') {
       purge = true;
+    } else if (
+      arg === '--version' ||
+      arg === '--search' ||
+      arg === '--status' ||
+      arg === '--api-key'
+    ) {
+      const value = args[++i];
+      if (!value || value.startsWith('-')) {
+        return { help, error: `${arg} 需要一个非空的值` };
+      }
+      if (arg === '--version') version = value;
+      else if (arg === '--search') search = value;
+      else if (arg === '--status') statusFilter = value;
+      else apiKey = value;
+    } else if (arg === '--wait-timeout') {
+      const parsed = parseWaitTimeoutSeconds(args[++i]);
+      if (parsed.error) return { help, error: parsed.error };
+      waitTimeout = parsed.value;
+    } else if (arg === '--detail') {
+      detail = true;
+    } else if (arg === '--json') {
+      json = true;
+    } else if (arg === '--wait') {
+      wait = true;
     } else if (arg && arg.startsWith('-')) {
       return { help, error: `不支持的选项: ${arg}` };
     } else if (arg) {
@@ -73,7 +149,77 @@ export function parseObsOptions(args: string[]): ObsOptions {
 
   const first = positionals[0];
   if (!first) {
-    return { help, subcommand: 'create', agentName: hostname(), note };
+    if (version || detail || search || statusFilter || json || wait || waitTimeout !== undefined) {
+      return { help, error: '当前选项不适用于创建接入记录，请参考 `obs --help`' };
+    }
+    return { help, subcommand: 'create', agentName: hostname(), note, apiKey };
+  }
+
+  if (first === 'skills') {
+    if (positionals.length > 1) {
+      return {
+        help,
+        error:
+          'skills 不接受位置参数。用法: obs skills [--search <kw>] [--status <status>] [--json]',
+      };
+    }
+    if (note || purge || version || detail || wait || waitTimeout !== undefined) {
+      return { help, error: 'obs skills 仅支持 --search、--status、--json、--api-key 选项' };
+    }
+    return { help, subcommand: 'skills', search, statusFilter, json, apiKey };
+  }
+
+  if (first === 'status') {
+    if (positionals.length < 2) {
+      return {
+        help,
+        error: '缺少 Skill 名称。用法: obs status <name> [--version <ver>] [--detail] [--json]',
+      };
+    }
+    if (positionals.length > 2) {
+      return { help, error: 'status 只接受一个 Skill 名称位置参数' };
+    }
+    if (note || purge || search || statusFilter || wait || waitTimeout !== undefined) {
+      return { help, error: 'obs status 仅支持 --version、--detail、--json、--api-key 选项' };
+    }
+    return {
+      help,
+      subcommand: 'status',
+      skillName: positionals[1],
+      version,
+      detail,
+      json,
+      apiKey,
+    };
+  }
+
+  if (first === 'retry') {
+    if (positionals.length < 2) {
+      return {
+        help,
+        error:
+          '缺少 Skill 名称。用法: obs retry <name> [--version <ver>] [--wait] [--wait-timeout <seconds>]',
+      };
+    }
+    if (positionals.length > 2) {
+      return { help, error: 'retry 只接受一个 Skill 名称位置参数' };
+    }
+    if (note || purge || search || statusFilter || detail || json) {
+      return { help, error: 'obs retry 仅支持 --version、--wait、--wait-timeout、--api-key 选项' };
+    }
+    return {
+      help,
+      subcommand: 'retry',
+      skillName: positionals[1],
+      version,
+      wait,
+      waitTimeout,
+      apiKey,
+    };
+  }
+
+  if (version || detail || search || statusFilter || json || wait || waitTimeout !== undefined) {
+    return { help, error: `当前选项不适用于 obs ${first}，请参考 \`obs --help\`` };
   }
 
   if (first === 'list') {
@@ -83,7 +229,7 @@ export function parseObsOptions(args: string[]): ObsOptions {
         error: `"list" 是子命令关键字，不能作为接入名。直接运行 \`${BIN_NAME} obs list\` 查看清单`,
       };
     }
-    return { help, subcommand: 'list' };
+    return { help, subcommand: 'list', apiKey };
   }
 
   if (first === 'uninstall') {
@@ -108,7 +254,7 @@ export function parseObsOptions(args: string[]): ObsOptions {
         error: `agentId 必须是 UUID（36 位，与 serviceName 同源），收到 "${agentId}"`,
       };
     }
-    return { help, subcommand, agentId };
+    return { help, subcommand, agentId, apiKey };
   }
 
   if (first === 'add') {
@@ -119,7 +265,7 @@ export function parseObsOptions(args: string[]): ObsOptions {
     if (positionals.length > 2) {
       return { help, error: '多余的位置参数。用法: obs add [agentName] [--note ……]' };
     }
-    return { help, subcommand: 'create', agentName, note };
+    return { help, subcommand: 'create', agentName, note, apiKey };
   }
 
   // create 语义（第一位置参数即 agentName）
@@ -131,7 +277,7 @@ export function parseObsOptions(args: string[]): ObsOptions {
     return { help, error: '多余的位置参数。用法: obs [agentName] [--note ……]' };
   }
 
-  return { help, subcommand: 'create', agentName, note };
+  return { help, subcommand: 'create', agentName, note, apiKey };
 }
 
 /**
@@ -156,10 +302,17 @@ Commands:
                            (double-confirms when a local install already exists)
   obs uninstall [--purge]  Uninstall ${OBSERVABILITY_COMPONENT_NAME} on this machine
                            (--purge also deletes local data in ~/.loongsuite-pilot)
+  obs skills [options]     List your Skills and their observability transform status
+                           (--search <kw>, --status <status>, --json)
+  obs status <name>        Check observability transform status for one Skill
+                           (--version <ver>, --detail, --json)
+  obs retry <name>         Retry observability transform for one Skill
+                           (--version <ver>, --wait, --wait-timeout <seconds>)
 
 Options:
-  --note <note>    Optional note for the record
-  --help, -h       Show this help message
+  --note <note>            Optional note for the record
+  --api-key <key>          Use an API key for this request only
+  --help, -h               Show this help message
 `);
 }
 
@@ -467,12 +620,114 @@ export async function runObs(args: string[]): Promise<void> {
     return;
   }
 
-  const apiKey = getApiKey();
+  const apiKey = getApiKey({ flagKey: opts.apiKey });
   if (!apiKey) {
+    const isTransformCmd =
+      opts.subcommand === 'skills' || opts.subcommand === 'status' || opts.subcommand === 'retry';
     console.error(
-      `请先运行 \`${BIN_NAME} login <api-key>\` 或设置 SKILLS_API_KEY 环境变量，再安装 ${OBSERVABILITY_COMPONENT_NAME}。`
+      isTransformCmd
+        ? `请先运行 \`${BIN_NAME} login <api-key>\` 或设置 SKILLS_API_KEY 环境变量，再查询或重试 Skill 可观测改造。`
+        : `请先运行 \`${BIN_NAME} login <api-key>\` 或设置 SKILLS_API_KEY 环境变量，再安装 ${OBSERVABILITY_COMPONENT_NAME}。`
     );
     process.exitCode = 1;
+    return;
+  }
+
+  if (opts.subcommand === 'skills') {
+    const result = await marketProvider.listObsSkills(
+      { page: 1, pageSize: 100, search: opts.search, status: opts.statusFilter },
+      apiKey
+    );
+    if (!result.ok) {
+      reportApiFailure(result);
+      return;
+    }
+    if (opts.json) {
+      console.log(JSON.stringify(result.data, null, 2));
+      return;
+    }
+    printObsSkillList(result.data);
+    return;
+  }
+
+  if (opts.subcommand === 'status') {
+    const resolved = await marketProvider.resolveMine(opts.skillName!, apiKey);
+    if (!resolved.ok) {
+      reportApiFailure(resolved);
+      return;
+    }
+    const targetVersion = opts.version ?? resolved.data.currentVersion ?? undefined;
+    const previewResult = await marketProvider.getObsPreview(
+      { skillId: resolved.data.id, version: targetVersion, statusOnly: !opts.detail },
+      apiKey
+    );
+    if (!previewResult.ok) {
+      reportApiFailure(previewResult);
+      return;
+    }
+    if (opts.json) {
+      console.log(
+        JSON.stringify(
+          {
+            skillId: resolved.data.id,
+            name: resolved.data.name,
+            version: targetVersion ?? null,
+            ...previewResult.data,
+          },
+          null,
+          2
+        )
+      );
+      return;
+    }
+    printObsStatus(resolved.data.name, targetVersion, previewResult.data, opts.detail === true);
+    return;
+  }
+
+  if (opts.subcommand === 'retry') {
+    const resolved = await marketProvider.resolveMine(opts.skillName!, apiKey);
+    if (!resolved.ok) {
+      reportApiFailure(resolved);
+      return;
+    }
+    const targetVersion = opts.version ?? resolved.data.currentVersion;
+    if (!targetVersion) {
+      console.error(
+        `错误: 无法确定 ${resolved.data.name} 的目标版本号，请使用 \`--version <ver>\` 显式指定`
+      );
+      process.exitCode = 1;
+      return;
+    }
+    const retryResult = await marketProvider.retryObsTransform(
+      resolved.data.id,
+      targetVersion,
+      apiKey
+    );
+    if (!retryResult.ok) {
+      reportApiFailure(retryResult);
+      if (retryResult.status === 409) {
+        console.error('提示: 该版本的可观测改造任务已在排队或运行中，请稍后查询状态');
+      }
+      return;
+    }
+    console.log(`✓ 已触发可观测改造重试: ${resolved.data.name} (v${targetVersion})`);
+    if (opts.wait) {
+      console.log(`等待可观测改造结果: ${resolved.data.name} (v${targetVersion})…`);
+      const outcome = await waitForObsTransform({
+        skillId: resolved.data.id,
+        version: targetVersion,
+        apiKey,
+        timeoutSeconds: opts.waitTimeout,
+        onProgress: (status, elapsedSeconds) => {
+          console.log(`  [${elapsedSeconds}s] 当前状态: ${formatObsStatusLabel(status)}`);
+        },
+      });
+      reportWaitOutcome(resolved.data.name, targetVersion, outcome);
+    } else {
+      console.log(
+        `提示: 可运行 \`${BIN_NAME} obs status ${resolved.data.name} --version ${targetVersion}\` 查看改造结果`
+      );
+    }
     return;
   }
 
