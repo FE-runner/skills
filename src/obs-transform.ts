@@ -27,10 +27,6 @@ export function isObsSuccessStatus(status: string): boolean {
   return status === 'SUCCESS' || status === 'SIGNATURE_ONLY';
 }
 
-export function isObsInProgressStatus(status: string): boolean {
-  return status === 'PENDING' || status === 'RUNNING';
-}
-
 export function parseWaitTimeoutSeconds(raw: string | undefined): {
   value?: number;
   error?: string;

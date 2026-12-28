@@ -10,7 +10,7 @@
    - `getObsPreview(params, apiKey)` → `GET /api/skill/obsPreview`（支持 `statusOnly` 与完整预览模式）
    - `listObsSkills(params, apiKey)` → `GET /api/observability/skillList`
    - `retryObsTransform(skillId, version, apiKey)` → `POST /api/skill/obsTransform/retry`
-   - 同时扩展 `push()` 返回解析以透传服务端返回的 `version`（即本次推送的版本号，用于公开审核 `PENDING` 时仍可定位 `version`）与 `collectForcedBySignature`/`collectForcedByVisibility`。
+   - 同时扩展 `push()` 返回解析以透传服务端返回的 `version`（即本次推送的版本号，用于公开审核 `PENDING` 时仍可定位 `version`）与 `collectEnabled`。
 2. **`publish --wait`（上传后等待改造结果）**：
    - 新增 `--wait` 与 `--wait-timeout <seconds>`（默认 180 秒，正整数）选项；默认仍异步返回不破坏既有脚本。
    - 推送成功且本次开启可观测（非 `--no-collect` 或服务端强制开启）但未传 `--wait` 时，打印一行后续查询提示（`obs status <name>`）。

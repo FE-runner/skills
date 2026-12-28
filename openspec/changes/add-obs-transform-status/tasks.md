@@ -2,7 +2,7 @@
 
 ## 1. MarketProvider 改造状态与重试接口封装
 
-- [x] 1.1 在 `src/providers/market.ts` 中新增类型定义与 `MarketProvider` 方法：`getObsPreview(params: { skillId: string; version?: string; statusOnly?: boolean }, apiKey: string)`（`GET /api/skill/obsPreview`）、`listObsSkills(params: { page?: number; pageSize?: number; search?: string; status?: string }, apiKey: string)`（`GET /api/observability/skillList`）、`retryObsTransform(skillId: string, version: string, apiKey: string)`（`POST /api/skill/obsTransform/retry`），并扩展 `push()` 响应解析透传 `version?: string`、`collectForcedBySignature?: boolean`、`collectForcedByVisibility?: boolean`。验证：运行 `pnpm type-check` 通过（exit 0）。
+- [x] 1.1 在 `src/providers/market.ts` 中新增类型定义与 `MarketProvider` 方法：`getObsPreview(params: { skillId: string; version?: string; statusOnly?: boolean }, apiKey: string)`（`GET /api/skill/obsPreview`）、`listObsSkills(params: { page?: number; pageSize?: number; search?: string; status?: string }, apiKey: string)`（`GET /api/observability/skillList`）、`retryObsTransform(skillId: string, version: string, apiKey: string)`（`POST /api/skill/obsTransform/retry`），并扩展 `push()` 响应解析透传 `version?: string`、`collectEnabled?: boolean`。验证：运行 `pnpm type-check` 通过（exit 0）。
 
 ## 2. 共享可观测改造状态轮询与格式化模块
 
@@ -10,7 +10,7 @@
 
 ## 3. `publish --wait` 支持与异步提示
 
-- [x] 3.1 在 `src/publish.ts` 的 `PublishOptions` 与 `parsePublishOptions` 中新增 `--wait` 与 `--wait-timeout <seconds>`（校验正整数），并校验 `--no-collect --wait` 参数冲突（在读取文件前报错不发请求）；在 `runPublish` 中：推送成功且开启可观测（`collectEnabled !== false || collectForcedBySignature || collectForcedByVisibility`）且未传 `--wait` 时打印 `obs status <name>` 查询提示；传入 `--wait` 时按 `data.version ?? data.currentVersion` 调用 `waitForObsTransform()`，改造失败/超时/API 报错时置 `process.exitCode = 1`。验证：在 `src/publish.test.ts` 补充参数解析与 `--wait` 轮询/提示用例，运行 `pnpm test src/publish.test.ts` 全绿。
+- [x] 3.1 在 `src/publish.ts` 的 `PublishOptions` 与 `parsePublishOptions` 中新增 `--wait` 与 `--wait-timeout <seconds>`（校验正整数），并校验 `--no-collect --wait` 参数冲突（在读取文件前报错不发请求）；在 `runPublish` 中：推送成功且开启可观测（`data.collectEnabled === true || collectEnabled !== false || isPublic === true`）且未传 `--wait` 时打印 `obs status <name>` 查询提示；传入 `--wait` 时按 `data.version ?? data.currentVersion` 调用 `waitForObsTransform()`，改造失败/超时/API 报错时置 `process.exitCode = 1`。验证：在 `src/publish.test.ts` 补充参数解析与 `--wait` 轮询/提示用例，运行 `pnpm test src/publish.test.ts` 全绿。
 
 ## 4. `obs skills` / `obs status` / `obs retry` 子命令
 
