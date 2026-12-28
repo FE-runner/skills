@@ -27,6 +27,7 @@
 
 ## 审查记录
 - review-plan：2 轮，正常清零（第 1 轮修复 1 条 Critical：补齐 `NONE` 宽限语义与单查 Scenario 并统一三处口径；第 2 轮 Critical 0、Warning 1 影响落地=否已落 `review-findings.md`）。
+- review-code：1 轮，正常清零（Critical 0、Warning 2 影响落地=否已落 `review-findings.md`、Info 2）。
 
 ## 实施说明
 - `MarketProvider.push()` 保留既有契约测试（`tests/market-push.test.ts` 明确断言不透传 `collectForcedBySignature`/`collectForcedByVisibility` 历史字段），改为透传权威字段 `version` 与 `collectEnabled`；`publish.ts` 依据 `data.collectEnabled === true || collectEnabled !== false || isPublic === true` 判定可观测提示。
