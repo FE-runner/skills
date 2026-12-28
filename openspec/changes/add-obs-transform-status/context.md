@@ -27,3 +27,8 @@
 
 ## 审查记录
 - review-plan：2 轮，正常清零（第 1 轮修复 1 条 Critical：补齐 `NONE` 宽限语义与单查 Scenario 并统一三处口径；第 2 轮 Critical 0、Warning 1 影响落地=否已落 `review-findings.md`）。
+
+## 实施说明
+- `MarketProvider.push()` 保留既有契约测试（`tests/market-push.test.ts` 明确断言不透传 `collectForcedBySignature`/`collectForcedByVisibility` 历史字段），改为透传权威字段 `version` 与 `collectEnabled`；`publish.ts` 依据 `data.collectEnabled === true || collectEnabled !== false || isPublic === true` 判定可观测提示。
+- `obs.ts` 未登录报错文案区分原接入子命令（保留 `再安装 BlueFlare 观测组件` 断言兼容）与新增 Skill 改造子命令（`skills`/`status`/`retry`）。
+- 伴生 Skill `/Users/ly/codes/learn/liyang-skills/src/blueai-skills-cli/SKILL.md`（2.2.4 → 2.3.0）与 `references/publish.md` 已同步更新（位于外部仓库，不在本仓 commit 内）。

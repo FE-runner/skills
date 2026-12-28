@@ -267,6 +267,10 @@ npx blueai-skills publish --collect
 # 确保尚未开启可观测的 Skill 不开启；不能关闭已经开启的可观测
 npx blueai-skills publish --no-collect
 
+# 推送后阻塞等待可观测改造结果（默认超时 180 秒，可用 --wait-timeout 调整）
+npx blueai-skills publish --wait
+npx blueai-skills publish --wait --wait-timeout 300
+
 # 撤回处于 PENDING 状态的公开 Skill
 npx blueai-skills withdraw my-skill
 ```
@@ -283,10 +287,12 @@ npx blueai-skills withdraw my-skill
 | `--version <x.y.z>`     | 覆盖版本号；不传时由服务端自动递增                            |
 | `--changelog <text>`    | 变更日志，最多 512 个字符；不传时由服务端 AI 生成             |
 | `--public`              | 发布为公开 Skill，进入审核；默认私有                          |
-| `--collect`             | 显式开启可观测；默认即开启，开启后不可关闭                    |
-| `--no-collect`          | 仅确保尚未开启可观测的 Skill 不开启，不能关闭已经开启的可观测 |
-| `--team <id1,id2>`      | 发布到指定团队，多个团队 ID 用逗号分隔                        |
-| `--api-key <key>`       | 本次请求临时使用指定 API Key                                  |
+| `--collect`             | 显式开启可观测；默认即开启，开启后不可关闭                                   |
+| `--no-collect`          | 仅确保尚未开启可观测的 Skill 不开启，不能关闭已经开启的可观测                |
+| `--wait`                | 推送后轮询等待可观测改造结果；改造失败或超时退出码为 1（不可与 `--no-collect` 同用） |
+| `--wait-timeout <秒>`   | `--wait` 轮询超时秒数，正整数，默认 180                                      |
+| `--team <id1,id2>`      | 发布到指定团队，多个团队 ID 用逗号分隔                                       |
+| `--api-key <key>`       | 本次请求临时使用指定 API Key                                                 |
 
 不传采集参数时默认开启可观测，等价于 `--collect`。可观测状态一旦开启后不可关闭，不区分公开、私有或团队发布范围；使用 `--no-collect` 更新已经开启可观测的 Skill 时，CLI 会提示本次更新后仍保持开启。`--public --no-collect` 会在读取文件前由 CLI 本地报错，不会发起 push。
 
@@ -317,6 +323,15 @@ npx blueai-skills obs install 7a5123d3-caae-4801-8078-c806baf43b69
 
 # 本机卸载 BlueFlare 观测组件（--purge 连同本地数据一起删除）
 npx blueai-skills obs uninstall [--purge]
+
+# 列出当前用户名下有可观测改造记录的 Skill 与各版本状态（与网页端「Skill 观测」同源）
+npx blueai-skills obs skills [--search <kw>] [--status <status>] [--json]
+
+# 查询单个 Skill 的可观测改造状态与失败原因（--detail 附带改造摘要、改写数量与精修条目）
+npx blueai-skills obs status my-skill [--version <ver>] [--detail] [--json]
+
+# 重试指定 Skill 版本的可观测改造（--wait 等待重试结果）
+npx blueai-skills obs retry my-skill [--version <ver>] [--wait] [--wait-timeout <秒>]
 
 # 查看 obs 帮助
 npx blueai-skills obs --help

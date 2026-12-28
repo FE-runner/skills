@@ -295,6 +295,66 @@ export interface RenewObservabilityResponse {
   installCommand: ObservabilityInstallCommand;
 }
 
+/** `/api/skill/obsPreview` 返回（statusOnly=1 与完整预览共用形状） */
+export interface ObsPreviewResponse {
+  status: string;
+  activeStatus: string | null;
+  latestAttemptStatus: string;
+  usingLastGood: boolean;
+  note: string | null;
+  summary?: string | null;
+  rewrites?: unknown[];
+  items?: Array<{
+    title?: string;
+    category?: string;
+    description?: string;
+    summary?: string;
+    [key: string]: unknown;
+  }>;
+  files?: Record<string, string> | null;
+}
+
+/** `/api/observability/skillList` 单条版本改造记录 */
+export interface ObservabilitySkillVersion {
+  id: string;
+  version: string;
+  releaseSeq: number;
+  status: string;
+  latestAttemptStatus?: string;
+  note: string | null;
+  generatedAt: string;
+  isCurrent: boolean;
+  isDraft: boolean;
+  hasUsableArtifact?: boolean;
+}
+
+/** `/api/observability/skillList` 单条 Skill 聚合记录 */
+export interface ObservabilitySkillItem {
+  id: string;
+  name: string;
+  displayName: string;
+  version: string;
+  currentVersion: string | null;
+  draftVersion: string | null;
+  collectEnabled: boolean;
+  updatedAt: string;
+  latestCandidateVersion?: string;
+  latestCandidateStatus?: string;
+  hasUsableArtifact?: boolean;
+  versions: ObservabilitySkillVersion[];
+}
+
+/** `/api/observability/skillList` 分页响应 */
+export interface ObservabilitySkillListResponse {
+  list: ObservabilitySkillItem[];
+  pagination: {
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
 /**
  * Skills Market provider.
  *
@@ -498,9 +558,11 @@ export class MarketProvider {
     ApiResult<{
       skillId: string;
       name: string;
+      version?: string;
       currentVersion: string;
       visibility: string;
       status: string;
+      collectEnabled?: boolean;
       teamPublication?: TeamPublicationWarning;
     }>
   > {
@@ -521,9 +583,11 @@ export class MarketProvider {
     const result = await requestApiResult<{
       id: string;
       name: string;
+      version?: string;
       currentVersion: string;
       visibility: string;
       status: string;
+      collectEnabled?: boolean;
       teamPublication?: TeamPublicationWarning;
     }>(`${this.apiBase}/api/skill/push`, {
       method: 'POST',
@@ -538,9 +602,11 @@ export class MarketProvider {
       data: {
         skillId: data.id,
         name: data.name,
+        ...(data.version ? { version: data.version } : {}),
         currentVersion: data.currentVersion,
         visibility: data.visibility,
         status: data.status,
+        ...(data.collectEnabled !== undefined ? { collectEnabled: data.collectEnabled } : {}),
         ...(data.teamPublication ? { teamPublication: data.teamPublication } : {}),
       },
     };
@@ -666,6 +732,67 @@ export class MarketProvider {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({ agentId }),
+      }
+    );
+  }
+
+  /**
+   * 查询单个 Skill 指定版本的可观测改造状态或完整预览。
+   * `GET /api/skill/obsPreview?id=&version=&statusOnly=1`
+   */
+  async getObsPreview(
+    params: { skillId: string; version?: string; statusOnly?: boolean },
+    apiKey: string
+  ): Promise<ApiResult<ObsPreviewResponse>> {
+    const query = new URLSearchParams({ id: params.skillId });
+    if (params.version) query.set('version', params.version);
+    if (params.statusOnly) query.set('statusOnly', '1');
+
+    return requestApiResult<ObsPreviewResponse>(`${this.apiBase}/api/skill/obsPreview?${query}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${apiKey}` },
+    });
+  }
+
+  /**
+   * 列出当前登录作者名下有可观测改造记录的 Skill 与版本状态。
+   * `GET /api/observability/skillList`
+   */
+  async listObsSkills(
+    params: { page?: number; pageSize?: number; search?: string; status?: string },
+    apiKey: string
+  ): Promise<ApiResult<ObservabilitySkillListResponse>> {
+    const query = new URLSearchParams();
+    if (params.page !== undefined) query.set('page', String(params.page));
+    if (params.pageSize !== undefined) query.set('pageSize', String(params.pageSize));
+    if (params.search) query.set('search', params.search);
+    if (params.status) query.set('status', params.status);
+
+    const qs = query.toString();
+    const url = qs
+      ? `${this.apiBase}/api/observability/skillList?${qs}`
+      : `${this.apiBase}/api/observability/skillList`;
+    return requestApiResult<ObservabilitySkillListResponse>(url, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${apiKey}` },
+    });
+  }
+
+  /**
+   * 重试指定 Skill 版本的可观测改造任务。
+   * `POST /api/skill/obsTransform/retry`
+   */
+  async retryObsTransform(
+    skillId: string,
+    version: string,
+    apiKey: string
+  ): Promise<ApiResult<{ triggered: boolean }>> {
+    return requestApiResult<{ triggered: boolean }>(
+      `${this.apiBase}/api/skill/obsTransform/retry`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({ id: skillId, version }),
       }
     );
   }
